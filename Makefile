@@ -8,14 +8,15 @@ OBJS := $(SRCS:%=$(BUILD)/%.o)
 LIB := $(BUILD)/libhop.a
 
 EXAMPLES := $(BUILD)/examples/ping_pong
+TESTS := $(patsubst tests/%.c,$(BUILD)/tests/%,$(wildcard tests/*.c))
 
-.PHONY: all examples clean
+.PHONY: all examples test clean
 all: $(LIB) examples
 examples: $(EXAMPLES)
 
 $(BUILD)/%.c.o: %.c
 	@mkdir -p $(dir $@)
-	$(CC) -Iinclude $(DEPFLAGS) -c $< -o $@
+	$(CC) -Iinclude $(DEPFLAGS) $(CFLAGS) -c $< -o $@
 
 $(BUILD)/%.S.o: %.S
 	@mkdir -p $(dir $@)
@@ -27,6 +28,13 @@ $(LIB): $(OBJS)
 $(BUILD)/examples/%: examples/%.c $(LIB)
 	@mkdir -p $(dir $@)
 	$(CC) -Iinclude $(CFLAGS) $< $(LIB) -o $@
+
+$(BUILD)/tests/%: tests/%.c tests/test.h $(LIB)
+	@mkdir -p $(dir $@)
+	$(CC) -Iinclude $(CFLAGS) $< $(LIB) -o $@
+
+test: $(TESTS)
+	@for t in $(TESTS); do echo "== $$t"; $$t || exit 1; done
 
 clean:
 	rm -rf $(BUILD) 
