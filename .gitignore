@@ -1,0 +1,5 @@
+ping_pong
+build/
+*.o
+
+.DS_Store
