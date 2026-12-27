@@ -1,11 +1,16 @@
 #ifndef HOP_H
 #define HOP_H
 
+#include <stdint.h>
+
 typedef struct HopScheduler HopScheduler;
 typedef struct HopCtx HopCtx;
 
 typedef void* (*HopTaskFn)(HopCtx *ctx, void *arg);
 typedef int HopTaskId;
+
+typedef uint64_t HopDuration; // nanoseconds
+typedef uint64_t HopInstant; // monotonic timestamp in nanoseconds
 
 HopScheduler *hop_scheduler_create(void);
 void hop_scheduler_destroy(HopScheduler *scheduler);
@@ -17,5 +22,25 @@ HopTaskId hop_ctx_spawn(HopCtx *ctx, HopTaskFn fn, void *arg);
 void *hop_join(HopCtx *ctx, HopTaskId task_id);
 void hop_detach(HopCtx *ctx, HopTaskId task_id);
 void hop_yield(HopCtx *ctx);
+
+static inline HopDuration hop_nanos(uint64_t ns) {
+    return ns;
+}
+
+static inline HopDuration hop_micros(uint64_t us) {
+    return us * 1000;
+}
+
+static inline HopDuration hop_millis(uint64_t ms) {
+    return ms * 1000 * 1000;
+}
+
+static inline HopDuration hop_secs(uint64_t s) {
+    return s * 1000 * 1000 * 1000;
+}
+
+HopInstant hop_now(void);
+void hop_sleep_until(HopCtx *ctx, HopInstant deadline);
+void hop_sleep(HopCtx *ctx, HopDuration duration);
 
 #endif // HOP_H

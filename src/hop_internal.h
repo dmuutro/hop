@@ -12,6 +12,7 @@ typedef enum {
     HOP_TASK_READY,
     HOP_TASK_RUNNING,
     HOP_TASK_WAITING,
+    HOP_TASK_SLEEPING,
     HOP_TASK_DONE
 } HopTaskState;
 
@@ -26,7 +27,10 @@ typedef struct {
     void *result;
 
     HopTaskState state;
-    HopTaskId waiter_id;
+    union {
+        HopTaskId waiter_id;
+        uint32_t next_free;
+    };
     bool detached;
 } HopTask;
 

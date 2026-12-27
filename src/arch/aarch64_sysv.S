@@ -5,7 +5,7 @@
 #endif
 
 /*
- * struct HopArchCtx layout (byte offsets):
+ * HopArchCtx layout (byte offsets):
  *   0   : sp
  *   8   : x19, 16: x20
  *   24  : x21, 32: x22

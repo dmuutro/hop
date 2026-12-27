@@ -66,6 +66,14 @@ static void many_tasks_survive_pool_growth(HopCtx *ctx) {
     for (int i = 0; i < MANY; ++i) {
         CHECK(I(hop_join(ctx, ids[i])) == i + 1);
     }
+
+    for (int i = 0; i < MANY; ++i) {
+        HopTaskId id = hop_ctx_spawn(ctx, task_return_arg, V(i + 1));
+        CHECK(id == ids[MANY - 1 - i]);
+    }
+    for (int i = 0; i < MANY; ++i) {
+        CHECK(I(hop_join(ctx, ids[i])) == MANY - i);
+    }
 }
 
 int main(void) {
