@@ -8,6 +8,11 @@
 #include "task_queue.h"
 #include "timer.h"
 
+struct HopCtx {
+    HopScheduler *sched;
+    HopTaskId task_id;
+};
+
 struct HopScheduler {
     HopTaskPool tasks;
     HopTaskQueue ready_queue;
@@ -17,5 +22,8 @@ struct HopScheduler {
     HopArchCtx main_ctx;
     HopTaskId current_task_id;
 };
+
+void hop_park(HopCtx *ctx);
+void hop_unpark(HopScheduler *sched, HopTaskId task_id);
 
 #endif // HOP_SCHEDULER_H

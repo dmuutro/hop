@@ -25,7 +25,7 @@ static void double_join_returns_null(HopCtx *ctx) {
 }
 
 static void join_invalid_id_returns_null(HopCtx *ctx) {
-    CHECK(hop_join(ctx, -1) == NULL);
+    CHECK(hop_join(ctx, HOP_INVALID_TASK_ID) == NULL);
     CHECK(hop_join(ctx, 12345) == NULL);
 }
 

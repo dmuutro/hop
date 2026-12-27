@@ -9,6 +9,8 @@ typedef struct HopCtx HopCtx;
 typedef void* (*HopTaskFn)(HopCtx *ctx, void *arg);
 typedef int HopTaskId;
 
+#define HOP_INVALID_TASK_ID (-1)
+
 typedef uint64_t HopDuration; // nanoseconds
 typedef uint64_t HopInstant; // monotonic timestamp in nanoseconds
 

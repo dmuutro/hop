@@ -32,7 +32,7 @@ bool hop_tq_push(HopTaskQueue *q, HopTaskId item) {
 }
 
 HopTaskId hop_tq_pop(HopTaskQueue *q) {
-    if (q->len == 0) return -1;
+    if (q->len == 0) return HOP_INVALID_TASK_ID;
 
     HopTaskId popped = q->data[q->head];
     q->head = (q->head + 1) & (q->cap - 1);

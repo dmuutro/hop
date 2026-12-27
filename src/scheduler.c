@@ -6,11 +6,6 @@
 #include <stdlib.h>
 #include <stdbool.h>
 
-struct HopCtx {
-    HopScheduler *sched;
-    HopTaskId task_id;
-};
-
 static void hop_task_entry(HopTaskId task_id, HopScheduler *sched) {
     HopCtx ctx = {
         .sched = sched,
@@ -28,7 +23,11 @@ static void hop_task_entry(HopTaskId task_id, HopScheduler *sched) {
 }
 
 HopScheduler *hop_scheduler_create(void) {
-    return calloc(1, sizeof(HopScheduler));
+    HopScheduler *sched = calloc(1, sizeof(*sched));
+    if (!sched) return NULL;
+
+    sched->tasks.free_head = HOP_INVALID_TASK_ID;
+    return sched;
 }
 
 void hop_scheduler_destroy(HopScheduler *sched) {
@@ -42,19 +41,19 @@ void hop_scheduler_destroy(HopScheduler *sched) {
 HopTaskId hop_spawn(HopScheduler *sched, HopTaskFn fn, void *arg) {
     HopTaskId task_id = hop_pool_acquire(&sched->tasks);
     HopTask *task = hop_pool_get(&sched->tasks, task_id);
-    if (!task) return -1;
+    if (!task) return HOP_INVALID_TASK_ID;
 
     void *stack_top = (char *)task->stack + task->stack_size;
     task->state = HOP_TASK_READY;
     task->fn = fn;
     task->arg = arg;
     task->result = NULL;
-    task->waiter_id = -1;
+    task->joiner_id = HOP_INVALID_TASK_ID;
     hop_arch_ctx_init(&task->arch_ctx, stack_top, hop_task_entry, task_id, sched);
 
     if (!hop_tq_push(&sched->ready_queue, task_id)) {
         hop_pool_release(&sched->tasks, task_id);
-        return -1;
+        return HOP_INVALID_TASK_ID;
     }
 
     return task_id;
@@ -65,54 +64,44 @@ HopTaskId hop_ctx_spawn(HopCtx *ctx, HopTaskFn fn, void *arg) {
 }
 
 void *hop_join(HopCtx *ctx, HopTaskId task_id) {
-    HopTask *task = hop_pool_get(&ctx->sched->tasks, task_id);
+    HopScheduler *sched = ctx->sched;
+    HopTask *task = hop_pool_get(&sched->tasks, task_id);
 
     if (!task || task->state == HOP_TASK_FREE) {
         return NULL;
     }
 
-    if (task->waiter_id >= 0 || task_id == ctx->task_id) {
+    if (task->joiner_id != HOP_INVALID_TASK_ID || task_id == ctx->task_id) {
         return NULL;
     }
 
     task->detached = false;
 
-    if (task->state == HOP_TASK_DONE) {
-        void *result = task->result;
-        hop_pool_release(&ctx->sched->tasks, task_id);
-        return result;
+    if (task->state != HOP_TASK_DONE) {
+        task->joiner_id = ctx->task_id;
+        hop_park(ctx);
+        task = hop_pool_get(&sched->tasks, task_id);
+        assert(task && task->state == HOP_TASK_DONE && task->joiner_id == ctx->task_id);
     }
 
-    HopTaskId wid = ctx->task_id;
-    HopTask *waiter = hop_pool_get(&ctx->sched->tasks, wid);
-    assert(waiter && waiter->state == HOP_TASK_RUNNING);
-
-    waiter->state = HOP_TASK_WAITING;
-    task->waiter_id = wid;
-    ctx->sched->waiting_count += 1;
-
-    hop_arch_ctx_swap(&waiter->arch_ctx, &ctx->sched->main_ctx);
-
-    task = hop_pool_get(&ctx->sched->tasks, task_id);
-    task->waiter_id = -1;
-    ctx->sched->waiting_count -= 1;
     void *result = task->result;
-    hop_pool_release(&ctx->sched->tasks, task_id);
+    hop_pool_release(&sched->tasks, task_id);
 
     return result;
 }
 
 void hop_detach(HopCtx *ctx, HopTaskId task_id) {
-    HopTask *task = hop_pool_get(&ctx->sched->tasks, task_id);
+    HopScheduler *sched = ctx->sched;
+    HopTask *task = hop_pool_get(&sched->tasks, task_id);
 
     if (!task || task->state == HOP_TASK_FREE) {
         return;
     }
 
-    if (task->waiter_id >= 0) return;
+    if (task->joiner_id != HOP_INVALID_TASK_ID) return;
 
     if (task->state == HOP_TASK_DONE) {
-        hop_pool_release(&ctx->sched->tasks, task_id);
+        hop_pool_release(&sched->tasks, task_id);
         return;
     }
 
@@ -120,32 +109,29 @@ void hop_detach(HopCtx *ctx, HopTaskId task_id) {
 }
 
 void hop_yield(HopCtx *ctx) {
-    HopTask *task = hop_pool_get(&ctx->sched->tasks, ctx->task_id);
+    HopScheduler *sched = ctx->sched;
+    HopTask *task = hop_pool_get(&sched->tasks, ctx->task_id);
     assert(task && task->state == HOP_TASK_RUNNING);
 
     task->state = HOP_TASK_READY;
 
-    hop_arch_ctx_swap(&task->arch_ctx, &ctx->sched->main_ctx);
+    hop_arch_ctx_swap(&task->arch_ctx, &sched->main_ctx);
 }
 
 void hop_sleep_until(HopCtx *ctx, HopInstant deadline) {
     if (deadline <= hop_now()) return;
-
-    HopTask *task = hop_pool_get(&ctx->sched->tasks, ctx->task_id);
-    assert(task && task->state == HOP_TASK_RUNNING);
+    HopScheduler *sched = ctx->sched;
 
     HopTimer timer = {
         .deadline = deadline,
         .task_id = ctx->task_id,
     };
 
-    if (!hop_timer_push(&ctx->sched->timer_heap, timer)) {
+    if (!hop_timer_push(&sched->timer_heap, timer)) {
         hop_panic("failed to enqueue sleep timer");
     }
 
-    task->state = HOP_TASK_SLEEPING;
-
-    hop_arch_ctx_swap(&task->arch_ctx, &ctx->sched->main_ctx);
+    hop_park(ctx);
 }
 
 void hop_sleep(HopCtx *ctx, HopDuration duration) {
@@ -159,6 +145,25 @@ static void hop_requeue(HopScheduler *sched, HopTaskId id, HopTask *task) {
     task->state = HOP_TASK_READY;
 }
 
+void hop_park(HopCtx *ctx) {
+    HopScheduler *sched = ctx->sched;
+    HopTask *task = hop_pool_get(&sched->tasks, ctx->task_id);
+    assert(task && task->state == HOP_TASK_RUNNING);
+
+    task->state = HOP_TASK_WAITING;
+    sched->waiting_count += 1;
+    hop_arch_ctx_swap(&task->arch_ctx, &sched->main_ctx);
+}
+
+void hop_unpark(HopScheduler *sched, HopTaskId task_id) {
+    HopTask *task = hop_pool_get(&sched->tasks, task_id);
+    assert(task && task->state == HOP_TASK_WAITING);
+    assert(sched->waiting_count > 0);
+
+    hop_requeue(sched, task_id, task);
+    sched->waiting_count -= 1;
+}
+
 static void hop_wake_expired(HopScheduler *sched) {
     HopInstant now = hop_now();
     HopTimer timer;
@@ -167,11 +172,7 @@ static void hop_wake_expired(HopScheduler *sched) {
         if (timer.deadline > now) break;
 
         hop_timer_pop(&sched->timer_heap, &timer);
-
-        HopTask *task = hop_pool_get(&sched->tasks, timer.task_id);
-        assert(task && task->state == HOP_TASK_SLEEPING);
-
-        hop_requeue(sched, timer.task_id, task);
+        hop_unpark(sched, timer.task_id);
     }
 }
 
@@ -188,17 +189,13 @@ static void hop_run_task(HopScheduler *sched, HopTaskId task_id) {
             hop_requeue(sched, task_id, task);
             break;
         case HOP_TASK_DONE:
-            if (task->waiter_id >= 0) {
-                HopTaskId wid = task->waiter_id;
-                HopTask *waiter = hop_pool_get(&sched->tasks, wid);
-                assert(waiter && waiter->state == HOP_TASK_WAITING);
-                hop_requeue(sched, wid, waiter);
+            if (task->joiner_id != HOP_INVALID_TASK_ID) {
+                hop_unpark(sched, task->joiner_id);
             } else if (task->detached) {
                 hop_pool_release(&sched->tasks, task_id);
             }
             break;
         case HOP_TASK_WAITING:
-        case HOP_TASK_SLEEPING:
             break;
         default:
             hop_panic("unexpected task state after context switch");
@@ -211,7 +208,7 @@ void hop_scheduler_run(HopScheduler *sched) {
 
         HopTaskId task_id = hop_tq_pop(&sched->ready_queue);
 
-        if (task_id >= 0) {
+        if (task_id != HOP_INVALID_TASK_ID) {
             hop_run_task(sched, task_id);
             continue;
         }

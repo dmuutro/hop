@@ -76,7 +76,22 @@ static void many_tasks_survive_pool_growth(HopCtx *ctx) {
     }
 }
 
+static void *join_root_and_reuse_slot(HopCtx *ctx, void *arg) {
+    (void)arg;
+    hop_join(ctx, 0);
+    HopTaskId id = hop_ctx_spawn(ctx, task_return_arg, V(42));
+    CHECK(id == 0);
+    CHECK(I(hop_join(ctx, id)) == 42);
+    return NULL;
+}
+
+static void slot_zero_can_be_reused(HopCtx *ctx) {
+    CHECK(hop_ctx_spawn(ctx, join_root_and_reuse_slot, NULL) != HOP_INVALID_TASK_ID);
+    hop_yield(ctx);
+}
+
 int main(void) {
+    RUN(slot_zero_can_be_reused);
     RUN(slot_reused_after_join);
     RUN(finished_unjoined_slot_not_reused);
     RUN(wake_window_frees_slot_once);

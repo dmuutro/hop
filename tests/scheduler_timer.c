@@ -1,5 +1,6 @@
 #include "test.h"
 #include "../src/os/os.h"
+#include "../src/scheduler.h"
 
 // Supply both clock symbols so the static linker skips timer_posix.o.
 // Time advances only during idle waits or when a test advances it explicitly.
@@ -75,7 +76,26 @@ static void ready_tasks_do_not_starve_timers(HopCtx *ctx) {
     CHECK(idle_waits == 0);
 }
 
+static void *observe_waiters(HopCtx *ctx, void *arg) {
+    CHECK(ctx->sched->waiting_count == 2);
+    now += 10;
+    hop_yield(ctx);
+    CHECK(ctx->sched->waiting_count == 1);
+    hop_yield(ctx);
+    CHECK(ctx->sched->waiting_count == 0);
+    return arg;
+}
+
+static void unpark_updates_count_before_resume(HopCtx *ctx) {
+    HopTaskId child = hop_ctx_spawn(ctx, sleeper, V(10));
+    HopTaskId observer = hop_ctx_spawn(ctx, observe_waiters, V(42));
+    CHECK(hop_join(ctx, child) == V(10));
+    CHECK(hop_join(ctx, observer) == V(42));
+    CHECK(ctx->sched->waiting_count == 0);
+}
+
 int main(void) {
+    RUN(unpark_updates_count_before_resume);
     RUN(expired_and_zero_sleep_do_not_yield);
     RUN(overlapping_sleeps_and_join);
     RUN(ready_tasks_do_not_starve_timers);

@@ -8,7 +8,7 @@ typedef struct {
     size_t len;
     size_t cap;
 
-    uint32_t free_head;
+    HopTaskId free_head;
 } HopTaskPool;
 
 HopTaskId hop_pool_acquire(HopTaskPool *pool);
