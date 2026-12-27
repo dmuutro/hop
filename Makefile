@@ -3,7 +3,7 @@ CFLAGS ?= -std=c11 -Wall -Wextra -Wpedantic -O2 -g
 DEPFLAGS = -MMD -MP
 
 BUILD := build
-SRCS := src/scheduler.c src/task_pool.c src/task_queue.c src/timer.c src/os/timer_posix.c \
+SRCS := src/scheduler.c src/task_pool.c src/task_queue.c src/wait_queue.c src/timer.c src/os/timer_posix.c \
         src/arch/aarch64_sysv.c src/arch/aarch64_sysv.S src/os/mem_posix.c
 OBJS := $(SRCS:%=$(BUILD)/%.o)
 LIB := $(BUILD)/libhop.a
