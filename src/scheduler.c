@@ -31,6 +31,8 @@ HopScheduler *hop_scheduler_create(void) {
 }
 
 void hop_scheduler_destroy(HopScheduler *sched) {
+    if (!sched) return;
+
     hop_timer_destroy(&sched->timer_heap);
     hop_pool_destroy(&sched->tasks);
     free(sched->ready_queue.data);
