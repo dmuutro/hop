@@ -8,7 +8,7 @@ static void empty_and_single_timer(HopCtx *ctx) {
     CHECK(!hop_timer_peek(&heap, &timer));
     CHECK(!hop_timer_pop(&heap, &timer));
 
-    CHECK(hop_timer_push(&heap, (HopTimer){UINT64_MAX, 7}));
+    CHECK(hop_timer_push(&heap, (HopTimer){ .deadline = UINT64_MAX, .task_id = 7 }));
     CHECK(hop_timer_peek(&heap, &timer));
     CHECK(timer.deadline == UINT64_MAX && timer.task_id == 7);
     CHECK(hop_timer_pop(&heap, &timer));
@@ -21,10 +21,11 @@ static void heap_growth_and_duplicate_deadlines(HopCtx *ctx) {
     enum { count = 512 };
     HopTimerHeap heap = {0};
     bool seen[count] = {false};
+    HopTimer prev = {0};
 
     // Four timers per deadline, inserted out of order across multiple resizes.
     for (int i = 0; i < count; ++i) {
-        CHECK(hop_timer_push(&heap, (HopTimer){(i * 73u) % 128, i}));
+        CHECK(hop_timer_push(&heap, (HopTimer){ .deadline = (i * 73u) % 128, .task_id = i }));
     }
 
     for (int i = 0; i < count; ++i) {
@@ -40,6 +41,11 @@ static void heap_growth_and_duplicate_deadlines(HopCtx *ctx) {
         CHECK(!seen[id]);
         seen[id] = true;
         CHECK(popped.deadline == (id * 73u) % 128);
+
+        if (i > 0 && popped.deadline == prev.deadline) {
+            CHECK(popped.task_id > prev.task_id);
+        }
+        prev = popped;
     }
     CHECK(heap.len == 0);
     hop_timer_destroy(&heap);

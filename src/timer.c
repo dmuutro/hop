@@ -13,6 +13,14 @@ static inline size_t heap_right_child(size_t i) {
     return i * 2 + 2;
 }
 
+static bool timer_less(const HopTimer *a, const HopTimer *b) {
+    if (a->deadline != b->deadline) {
+        return a->deadline < b->deadline;
+    }
+
+    return a->seq < b->seq;
+}
+
 static bool hop_timer_grow(HopTimerHeap *heap) {
     size_t new_cap = heap->cap ? heap->cap * 2 : 64;
 
@@ -34,7 +42,7 @@ static void hop_timer_sift_up(HopTimerHeap *heap, size_t i) {
     while (i > 0) {
         size_t parent = heap_parent(i);
 
-        if (heap->data[parent].deadline <= heap->data[i].deadline) {
+        if (timer_less(&heap->data[parent], &heap->data[i])) {
             break;
         }
 
@@ -50,11 +58,11 @@ static void hop_timer_sift_down(HopTimerHeap *heap, size_t i) {
 
         size_t smallest = i;
 
-        if (left < heap->len && heap->data[left].deadline < heap->data[smallest].deadline) {
+        if (left < heap->len && timer_less(&heap->data[left], &heap->data[smallest])) {
             smallest = left;
         }
 
-        if (right < heap->len && heap->data[right].deadline < heap->data[smallest].deadline) {
+        if (right < heap->len && timer_less(&heap->data[right], &heap->data[smallest])) {
             smallest = right;
         }
 
@@ -70,6 +78,9 @@ bool hop_timer_push(HopTimerHeap *heap, HopTimer timer) {
     if (heap->len >= heap->cap) {
         if(!hop_timer_grow(heap)) return false;
     }
+
+    timer.seq = heap->next_seq;
+    heap->next_seq += 1;
 
     heap->data[heap->len] = timer;
     heap->len += 1;

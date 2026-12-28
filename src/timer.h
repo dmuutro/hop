@@ -8,12 +8,15 @@
 typedef struct {
     HopInstant deadline;
     HopTaskId task_id;
+    uint64_t seq;
 } HopTimer;
 
 typedef struct {
     HopTimer *data;
     size_t len;
     size_t cap;
+
+    uint64_t next_seq;
 } HopTimerHeap;
 
 bool hop_timer_push(HopTimerHeap *heap, HopTimer timer);
