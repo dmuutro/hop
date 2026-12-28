@@ -11,6 +11,7 @@ make
 make test
 ./build/examples/ping_pong
 ./build/examples/timer
+./build/examples/channel
 ```
 
 See [examples](examples/) for usage.
