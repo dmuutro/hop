@@ -67,3 +67,8 @@ SYM(hop_arch_ctx_trampoline):
     mov x1, x21
     blr x19
     brk #0
+
+/* Tell the Linux linker that this object doesn't need an executable stack. */
+#if defined(__linux__) && defined(__ELF__)
+.section .note.GNU-stack,"",%progbits
+#endif

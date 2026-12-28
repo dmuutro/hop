@@ -1,3 +1,4 @@
+#define _DEFAULT_SOURCE
 #include "os.h"
 
 #include <sys/mman.h>
