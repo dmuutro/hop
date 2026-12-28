@@ -33,6 +33,15 @@ static void expired_and_zero_sleep_do_not_yield(HopCtx *ctx) {
     CHECK(hop_join(ctx, id) == &ran);
 }
 
+static void long_sleep_does_not_overflow(HopCtx *ctx) {
+    HopInstant start = now;
+    idle_waits = 0;
+    hop_sleep(ctx, UINT64_MAX);
+    CHECK(now == UINT64_MAX);
+    CHECK(idle_waits == 1);
+    now = start;
+}
+
 static void *sleeper(HopCtx *ctx, void *arg) {
     HopInstant deadline = now + I(arg);
     hop_sleep_until(ctx, deadline);
@@ -97,6 +106,7 @@ static void unpark_updates_count_before_resume(HopCtx *ctx) {
 int main(void) {
     RUN(unpark_updates_count_before_resume);
     RUN(expired_and_zero_sleep_do_not_yield);
+    RUN(long_sleep_does_not_overflow);
     RUN(overlapping_sleeps_and_join);
     RUN(ready_tasks_do_not_starve_timers);
     return TEST_RESULT();

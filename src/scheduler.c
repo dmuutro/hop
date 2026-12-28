@@ -135,7 +135,16 @@ void hop_sleep_until(HopCtx *ctx, HopInstant deadline) {
 }
 
 void hop_sleep(HopCtx *ctx, HopDuration duration) {
-    hop_sleep_until(ctx, hop_now() + duration);
+    HopInstant now = hop_now();
+    HopInstant deadline;
+
+    if (duration >= UINT64_MAX - now) {
+        deadline = UINT64_MAX;
+    } else {
+        deadline = now + duration;
+    }
+
+    hop_sleep_until(ctx, deadline);
 }
 
 static void hop_requeue(HopScheduler *sched, HopTaskId id, HopTask *task) {
