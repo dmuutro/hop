@@ -215,7 +215,9 @@ static void hop_run_task(HopScheduler *sched, HopTaskId task_id) {
 
 void hop_scheduler_run(HopScheduler *sched) {
     for (;;) {
-        hop_wake_expired(sched);
+        if (sched->timer_heap.len > 0) {
+            hop_wake_expired(sched);
+        }
 
         HopTaskId task_id = hop_tq_pop(&sched->ready_queue);
 
