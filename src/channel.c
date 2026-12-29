@@ -1,6 +1,7 @@
 #include "channel.h"
 #include "hop.h"
 #include "scheduler.h"
+#include <assert.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -15,6 +16,11 @@ HopChannel *hop_ch_create(size_t elem_size) {
 }
 
 void hop_ch_destroy(HopChannel *ch) {
+    if (!ch) return;
+
+    assert(hop_wait_empty(&ch->receivers));
+    assert(hop_wait_empty(&ch->senders));
+
     free(ch);
 }
 
